@@ -1,0 +1,81 @@
+# ASD3DP audio + command experiment configuration.
+# Paths can also be overridden with environment variables RELEASE_ROOT, WORK_ROOT, REPO_ROOT.
+
+paths:
+  release_root: /content/asd3dp_release      # extracted Zenodo v0.4.3 release (has annotations/, clipped/)
+  work_root: /content/asd3dp_work            # caches, features, results
+  repo_root: /content/asd3dp_work/ASD3DP     # clone of github.com/LUDO-Lab-Research/ASD3DP
+  repo_commit: 1c3ab76                       # commit audited for this code
+
+audio:
+  channel: ch2              # front microphone, as in the paper's AE baseline
+  target_sr: 16000          # resampled for the multimodal stage
+  window_s: 1.0             # analysis window length
+  n_mels: 64
+  n_fft: 1024
+  hop: 256
+  envelope_hop_s: 0.1       # resolution of the loudness envelope for the lag check
+
+context:
+  # Context is derived from the timed G-code (intended motion), not from measured
+  # telemetry such as temperature, progress or time, which act as session fingerprints.
+  features:
+    - frac_extrude
+    - frac_travel
+    - frac_retract
+    - frac_idle
+    - feed_mean
+    - feed_max
+    - speed_est_mean
+    - dfeed_max
+    - frac_dir_xpos
+    - frac_dir_xneg
+    - frac_dir_ypos
+    - frac_dir_yneg
+    - reversals
+    - extrusion_changes
+    - speed_changes
+    - log_n_moves
+    - z_move
+  speed_change_threshold_mm_s: 20.0
+  min_xy_move_mm: 0.01
+  shifts_s: [-2.0, -1.0, -0.5, -0.25, 0.25, 0.5, 1.0, 2.0]
+
+labels:
+  # Windows inside anomaly clips count as anomalous only if they overlap a released
+  # fault-active interval by at least this much; other windows of anomaly clips are excluded.
+  min_fault_overlap_s: 0.1
+  use_fault_intervals: true
+
+folds:
+  n_folds: 3
+  seed: 20261218
+  max_train_windows: 40000
+
+models:
+  knn_k: 5
+  gate_m: 256               # context neighbours searched by the gated kNN (model B)
+  pca_dim: 64
+  ae_epochs: 20
+  ae_batch_windows: 256
+  ae_lr: 0.001
+  d_epochs: 30
+  d_lr: 0.001
+  seed: 7
+
+evaluation:
+  recall_target: 0.90
+  # Threshold is chosen so validation recall over these fault families reaches the target.
+  # Collision is reported separately because its G-code differs from every normal session.
+  recall_families: [belt_tension_abnormal, extruder_cogging_or_no_extrusion]
+  pauc_max_fpr: 0.1
+  bootstrap_reps: 500     # paired session bootstrap; ~10-20 min on Colab
+  min_auc_gain: 0.01        # smaller significant AUC differences are labelled negligible
+  leakage_auc_flag: 0.60    # commands-only AUC above this marks a fault family as protocol-detectable
+  transition_bins: [0, 1, 3, 1000000]   # transition count per window: 0 | 1-2 | 3+
+
+gates:
+  repro_mean_auc: [0.77, 0.82]
+  repro_collision_auc_min: 0.98
+  repro_fault_auc_tolerance: 0.08
+  max_abs_session_lag_s: 0.3

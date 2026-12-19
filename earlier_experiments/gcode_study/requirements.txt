@@ -1,0 +1,13 @@
+# Multimodal stage (torch is preinstalled on Colab)
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+scikit-learn>=1.3
+matplotlib>=3.7
+pyyaml>=6.0
+soundfile>=0.12
+torch>=2.1
+pytest>=7
+# Official autoencoder reproduction (runs/dcase_baseline_ae/public_reproduction/requirements.txt)
+librosa>=0.10,<0.12
+wandb>=0.16
