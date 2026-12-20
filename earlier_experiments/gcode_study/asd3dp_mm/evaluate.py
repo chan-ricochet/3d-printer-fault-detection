@@ -42,7 +42,8 @@ def load_scores(paths: Paths, win: pd.DataFrame) -> dict[tuple[str, str], pd.Dat
     for key in keys:
         model, cond = key.split("|")
         df = pd.DataFrame({c: z[f"{key}|{c}"] for c in ("fold", "win", "score", "z", "decision")})
-        out[(model, cond)] = df.join(win.set_index("win"), on="win")
+        metadata = win[["win", "session", "fault_mode", "label", "gcode_group", "transition_count", "clip_uid"]]
+        out[(model, cond)] = df.join(metadata.set_index("win"), on="win")
     return out
 
 
@@ -288,13 +289,16 @@ def write_report(cfg, paths, table, comp, verdicts, ev) -> None:
         "# ASD3DP audio + commands: results", "",
         "Generated automatically by `python -m asd3dp_mm report`. All models were trained on normal windows only. "
         f"Thresholds give {cfg['evaluation']['recall_target']:.0%} recall on validation-session soft faults "
-        "(belt, extruder); false alarms per hour are measured on held-out test sessions.", "",
+        "(belt and extruder). Check actual test recall for each model. far_per_h counts flagged normal "
+        "one-second windows per hour of selected normal audio. Consecutive flags count individually. "
+        "clip_soft_auc averages retained windows only, using fault annotations to exclude inactive windows. "
+        "This analysis uses a custom split and labeled validation faults. It is separate from the paper benchmark.", "",
         "## Verdicts per fault family", "",
         "`protocol_detectable` means the commands-only model alone separates that fault family from normal "
         f"(AUC > {cfg['evaluation']['leakage_auc_flag']}), so its commands differ from the matched normal sessions.", "",
         _md(verdicts.drop(columns=["audio_reference"])), "",
         "## Main comparison: multimodal minus audio-only (95% session-bootstrap CI)", "",
-        "For `far_per_h`, negative is better (fewer false alarms at the same recall).", "",
+        "A negative far_per_h difference indicates fewer flagged normal windows. Compare test recall alongside it.", "",
         _md(main), "",
         "## All models, true alignment", "", _md(clean[cols]), "",
         "## Figures", "",
@@ -307,5 +311,5 @@ def write_report(cfg, paths, table, comp, verdicts, ev) -> None:
         "## Pipeline checks", "", _md(pd.DataFrame(checks)) if checks else "No check logs found.", "",
         "Full tables: `metrics.csv`, `comparisons.csv`, `verdicts.csv`.",
     ]
-    (paths.results / "REPORT.md").write_text("\n".join(txt))
+    (paths.results / "REPORT.md").write_text("\n".join(txt), encoding="utf-8")
     print(f"report written to {paths.results / 'REPORT.md'}")

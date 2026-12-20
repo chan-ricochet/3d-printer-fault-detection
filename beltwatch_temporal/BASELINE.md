@@ -15,16 +15,16 @@ The adjusted rule reduced the false positive rate from 8.67% to 7.33% and raised
 
 ## Reproduce the reported comparison
 
-In the existing BeltWatch PowerShell virtual environment, extract this folder under BeltWatch. Run from BeltWatch.
+Run from the repository root with the project environment active.
 
-    python .\BeltWatch_SSLAM\benchmark.py
+    python .\beltwatch_temporal\benchmark.py
 
 Only pandas, numpy and scikit-learn are needed for replay. Results are in replay_results. The script replays genuine released audio scores, with no new encoder training. Predictions and changed_decisions are one row per clip. The fault-specific metrics reuse all 300 healthy test clips in each comparison. pAUC is standardized at maximum FPR 0.10. F1 treats a fault as positive.
 
 ## Recompute from audio and logs
 
     python -m pip install soundfile safetensors
-    python .\BeltWatch_SSLAM\benchmark.py --raw --logs
+    python .\beltwatch_temporal\benchmark.py --raw --logs
 
 Use the existing PyTorch and SciPy installation. This path requires the data folder containing CH1 and CH2 WAVs, synchronized telemetry and multifault/audit.csv. The script can extract missing channel files using 7-Zip if the clipped archive volumes are present under archives and there is one matching *clip*.001 starting volume. Otherwise extract the clipped audio into data. On the first run the script downloads the SSLAM checkpoint (~344 MiB) into cache and checks its SHA-256. It uses CUDA when available. Add --batch 1 if GPU memory is limited. Keep the same batch size when resuming to reuse the same cache entries.
 

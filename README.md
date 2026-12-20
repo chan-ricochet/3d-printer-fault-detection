@@ -81,3 +81,20 @@ Learned fusion of audio and printer context did not outperform audio alone. In t
 - Only 19 sessions contain healthy clips, and each session holds a single labelled condition, so the per-print memory can draw on earlier clips from the same faulty print.
 - A fixed audio blend with the same memory matches BeltWatch (one fewer false alarm in A, five fewer in B), so the added value of telemetry is not established.
 - Results come from one printer. A deployment study should measure detection delay and false alarms per healthy hour on new prints and machines.
+
+## Additional file locations
+
+These links point to the scripts added since the release described above, including the experiments marked “not included” in the original table.
+
+| Experiment | Files |
+|---|---|
+| Full validation (B, 9,067 clips) | [full_dataset.py](beltwatch_temporal/full_dataset.py) |
+| SSLAM baseline and ablations (B) | [published_sslam_baseline.py](beltwatch_temporal/published_sslam_baseline.py) |
+| Four-class diagnosis | [multifault.py](earlier_experiments/belt_fusion/multifault.py) |
+| Knowledge distillation | [distill.py](earlier_experiments/belt_fusion/distill.py) |
+| Residual and variational models | [residual_vae.py](earlier_experiments/belt_fusion/residual_vae.py) |
+| Context CNN and gated fusion | [context_study_fixed.py](earlier_experiments/context_fusion/context_study_fixed.py), [gated_study.py](earlier_experiments/context_fusion/gated_study.py) |
+| Residual CNN and calibration | [beltwatch_residual.py](earlier_experiments/context_fusion/beltwatch_residual.py), [calibrate_beltwatch.py](earlier_experiments/context_fusion/calibrate_beltwatch.py) |
+| Autoencoders under noise | [noise_study.py](earlier_experiments/noise/noise_study.py) |
+| Local G-code study | [run_local.py](earlier_experiments/gcode_study/run_local.py) |
+| Python dependencies | [requirements.txt](requirements.txt) |

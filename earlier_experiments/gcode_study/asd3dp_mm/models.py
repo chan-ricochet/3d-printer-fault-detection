@@ -61,7 +61,7 @@ class Standardizer:
 
 
 # --------------------------------------------------------------------------- kNN family
-def knn_score(train: np.ndarray, query: np.ndarray, k: int, device: str, chunk: int = 2048) -> np.ndarray:
+def knn_score(train: np.ndarray, query: np.ndarray, k: int, device: str, chunk: int = 512) -> np.ndarray:
     tr = _t(train, device)
     out = []
     for s in range(0, len(query), chunk):
@@ -171,7 +171,7 @@ class FiLMScorer:
         return self
 
     @torch.no_grad()
-    def score(self, logmel: np.ndarray, ctx: np.ndarray, chunk: int = 512) -> np.ndarray:
+    def score(self, logmel: np.ndarray, ctx: np.ndarray, chunk: int = 128) -> np.ndarray:
         self.model.eval()
         out = []
         for s in range(0, len(logmel), chunk):

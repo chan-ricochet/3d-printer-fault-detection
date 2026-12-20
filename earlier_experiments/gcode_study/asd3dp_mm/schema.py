@@ -48,19 +48,19 @@ def _session_col(columns: list[str]) -> str | None:
 
 
 def _gcode_line_col(df: pd.DataFrame) -> str | None:
-    """The column whose values most often look like G-code commands."""
+    """Prefer complete move lines over columns containing only G1/G0 opcodes."""
     best, best_frac = None, 0.0
-    pat = re.compile(r"^\s*[GM]\d+", re.I)
+    pat = re.compile(r"^\s*G0?[0123]\s+.*[XYZEF]\s*[-+.\d]", re.I)
     for c in df.columns:
         if pd.api.types.is_numeric_dtype(df[c]):
             continue
-        vals = df[c].dropna().astype(str).head(2000)
+        vals = df[c].dropna().astype(str)
         if len(vals) == 0:
             continue
-        frac = vals.str.match(pat).mean()
+        frac = vals.str.match(pat).sum() / max(len(df), 1)
         if frac > best_frac:
             best, best_frac = c, frac
-    return best if best_frac >= 0.3 else None
+    return best if best_frac > 0 else None
 
 
 def _numeric_time_col(df: pd.DataFrame, patterns: list[str]) -> str | None:

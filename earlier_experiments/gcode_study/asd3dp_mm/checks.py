@@ -238,7 +238,10 @@ def check_alignment(cfg: dict, paths: Paths, max_clips_per_session: int = 30) ->
             if not tf.is_file():
                 continue
             t = pd.read_csv(tf, usecols=[col["telemetry_time"], col["telemetry_speed"]]).dropna()
-            tt, sp = t.iloc[:, 0].to_numpy(float), t.iloc[:, 1].to_numpy(float)
+            tt = t[col["telemetry_time"]].to_numpy(float)
+            sp = t[col["telemetry_speed"]].to_numpy(float)
+            if len(tt) == 0:
+                continue
             o = np.argsort(tt); tt, sp = tt[o], sp[o]
             mids = d.t0.values + cfg["audio"]["window_s"] / 2
             tel = np.interp(mids, tt, sp)

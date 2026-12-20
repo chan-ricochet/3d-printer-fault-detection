@@ -96,6 +96,8 @@ def run(cfg: dict, paths: Paths, device: str = "cpu", folds_only: bool = False) 
 
         va_normal = (win.label.values[va] == "normal")
         va_target = (win.label.values[va] == "anomaly") & np.isin(win.fault_mode.values[va], ec["recall_families"])
+        if not va_target.any() or not va_normal.any() or not len(tr) or not len(te):
+            raise ValueError(f"Fold {f} is missing required windows. Check labels, timestamps and G-code groups.")
 
         # Audio-only scorers: train and score once, context-free.
         film_dummy = M.FiLMScorer(c_tr.shape[1], False, mc["ae_epochs"], mc["ae_batch_windows"],

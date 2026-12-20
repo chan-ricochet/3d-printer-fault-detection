@@ -8,6 +8,8 @@ STATE = ["gcode_move_speed", "toolhead_x", "toolhead_y", "extruder_velocity"]
 
 def event_count(raw, starts):
     # Sparse status messages update only the fields that changed.
+    if raw.empty:
+        return np.full(len(starts), np.nan)
     raw = raw.copy()
     raw.columns = raw.columns.str.strip().str.lower().str.lstrip('\ufeff')
     t = raw.reindex(columns=[TIME]+STATE).apply(pd.to_numeric,errors='coerce')

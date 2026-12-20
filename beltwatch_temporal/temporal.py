@@ -79,6 +79,7 @@ def main():
     parser.add_argument("--logs", action="store_true")
     parser.add_argument("--batch", type=int, default=2)
     parser.add_argument("--root", type=Path, default=Path("."))
+    parser.add_argument("--out", type=Path, help="Override the default replay or raw output folder")
     args = parser.parse_args()
     if args.batch < 1:
         parser.error("Use a positive batch size")
@@ -98,10 +99,11 @@ def main():
         raw, thresholds = raw_scores(full, len(train), args.root, HERE / "cache", args.batch)
         print("Maximum deviations from published distances", (raw - distances).abs().max())
         distances = raw
-    folder = HERE / (("fresh" if args.raw else "replay") + ("_logs" if args.logs else ""))
-    folder.mkdir(exist_ok=True)
+    folder = args.out or HERE / (("fresh" if args.raw else "replay") + ("_logs" if args.logs else ""))
+    folder.mkdir(parents=True, exist_ok=True)
     pd.Series(thresholds, name="threshold").to_csv(folder / "thresholds.csv")
     scores = score_views(distances.loc[test.index], thresholds, train.events, test.events)
+    scores["rear"] = distances.near_only / thresholds["near_only"]
     sessions = test.release_session_id
     sweep = []
     for view in ["context", "fixed_control", "reference"]:

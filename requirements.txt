@@ -1,0 +1,3 @@
+-r earlier_experiments/belt_fusion/requirements.txt
+safetensors
+pyyaml>=6

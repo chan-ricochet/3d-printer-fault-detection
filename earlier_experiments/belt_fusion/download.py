@@ -92,7 +92,8 @@ def main():
         if not (ARCHIVES / name).is_file():
             raise SystemExit(f"Missing {ARCHIVES / name}. Put all parts of this group here.")
     if args.group == "annotations":
-        extract(ANNOTATION, ["event_clean_manifest.csv", "asd3dp_s*.csv"])
+        extract(ANNOTATION, ["event_clean_manifest.csv", "asd3dp_s*.csv",
+                             "asd3dp_s*.gcode", "fault_active_intervals.csv"])
     else:
         extract(AUDIO[0], [f"asd3dp_s{n:04d}_clip*_ch2_*.wav" for n in range(16, 32)])
     print("Extraction complete. Next run python prepare.py" + (" --check" if args.group == "annotations" else ""))

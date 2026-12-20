@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -38,8 +39,8 @@ def test_shifted_context_differs():
 
 def test_end_to_end_synthetic(tmp_path):
     rel, work = tmp_path / "release", tmp_path / "work"
-    env = {"RELEASE_ROOT": str(rel), "WORK_ROOT": str(work), "REPO_ROOT": str(tmp_path / "none"),
-           "PATH": "/usr/bin:/bin:/usr/local/bin"}
+    env = {**os.environ, "RELEASE_ROOT": str(rel), "WORK_ROOT": str(work), "REPO_ROOT": str(tmp_path / "none"),
+           "PYTHONUTF8": "1", "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2"}
     cfg = tmp_path / "cfg.yaml"
     txt = (ROOT / "configs/default.yaml").read_text()
     txt = txt.replace("ae_epochs: 20", "ae_epochs: 2").replace("d_epochs: 30", "d_epochs: 5")

@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import soundfile as sf
 from scipy import signal
 
 FEATURES = ["command_mean", "command_std", "x_travel_rate", "y_travel_rate", "xy_path_rate"]
@@ -50,35 +49,76 @@ def manifest(root):
     return df.sort_values([SID, "clip_start_seconds"]).reset_index(drop=True)
 
 
-def motion_features(telemetry, starts):
+def motion_features(telemetry, starts, *, session=None, allow_partial=False):
     """Sample the latest reported state at 20 Hz, using only observations before clip end."""
     if missing := set([TIME, *STATE]).difference(telemetry.columns):
         raise KeyError(f"Missing telemetry columns {missing}. Available: {list(telemetry.columns)}")
     t = telemetry[[TIME, *STATE]].apply(pd.to_numeric, errors="coerce")
+    t = t.replace([np.inf, -np.inf], np.nan)
     t = t.dropna(subset=[TIME]).sort_values(TIME, kind="stable")
-    if t.empty or t[TIME].min() > min(starts) or t[TIME].max() < max(starts) + 9:
-        raise ValueError("Check session coverage and release-time units in seconds.")
+    if t.empty:
+        raise ValueError(f"{session}: no usable {TIME} timestamps. Check the telemetry CSV.")
+    starts = np.asarray(starts, dtype=float)
+    stamps = t[TIME].to_numpy(dtype=float)
+    if not np.isfinite(starts).all():
+        raise ValueError(f"{session}: invalid clip start times.")
     # Klipper status rows are sparse updates. Carry state forward, never backward.
     t[STATE] = t[STATE].ffill()
-    times = np.asarray(starts)[:, None] + np.arange(200) / 20
-    index = np.searchsorted(t[TIME].to_numpy(), times, side="right") - 1
-    values = t[STATE].to_numpy(dtype=float)[index]
+    times = starts[:, None] + np.arange(200) / 20
+    index = np.searchsorted(stamps, times, side="right") - 1
+    # Never use index -1 for samples before the first update: it reads the session's last row.
+    # After logging ends, do not extend the last known state over unobserved audio.
+    covered = (index >= 0) & (times <= stamps[-1])
+    if allow_partial and not covered.any():
+        raise ValueError(f"{session}: no overlap between audio and telemetry. Check timestamps.")
+    values = np.full((*times.shape, len(STATE)), np.nan)
+    values[covered] = t[STATE].to_numpy(dtype=float)[index[covered]]
     cmd, x, y = values.transpose(2, 0, 1)
-    # A missing initial state stays missing for train-only imputation in train.py.
     dx, dy = np.diff(x), np.diff(y)
-    return np.column_stack([cmd.mean(1), cmd.std(1), abs(dx).sum(1) / 10,
-                            abs(dy).sum(1) / 10, np.hypot(dx, dy).sum(1) / 10])
+    if allow_partial:
+        # A late first update can leave one or two of the 200 samples missing.
+        # Use observed states only. Never connect positions across a missing interval.
+        valid = np.isfinite(cmd).sum(axis=1) >= 180
+        features = np.full((len(starts), len(FEATURES)), np.nan)
+        features[valid, 0] = np.nanmean(cmd[valid], axis=1)
+        features[valid, 1] = np.nanstd(cmd[valid], axis=1)
+        for column, distance in enumerate((abs(dx), abs(dy), np.hypot(dx, dy)), start=2):
+            valid = np.isfinite(distance).sum(axis=1) >= 180
+            features[valid, column] = np.nansum(distance[valid], axis=1) / 10
+    else:
+        # Keep the original binary model's full-window feature convention.
+        features = np.column_stack([cmd.mean(1), cmd.std(1), abs(dx).sum(1) / 10,
+                                    abs(dy).sum(1) / 10, np.hypot(dx, dy).sum(1) / 10])
+    if session is not None:
+        print(f"{session} | clips {starts.min():.2f} to {starts.max()+10:.2f} s"
+              f" | telemetry {stamps[0]:.3f} to {stamps[-1]:.3f} s"
+              f" | outside logging range: {(~covered.all(axis=1)).sum()}/{len(starts)}"
+              f" | clips with missing features: {np.isnan(features).any(axis=1).sum()}")
+    return features
 
 
-def attach_motion(df, folder):
+def attach_motion(df, folder, *, allow_partial=False):
     df = df.copy()
     df[FEATURES] = np.nan
     for sid, group in df.groupby(SID):
         telemetry = pd.read_csv(folder / f"{sid}.csv", low_memory=False)
-        df.loc[group.index, FEATURES] = motion_features(telemetry, group.clip_start_seconds.to_numpy())
-    bad_fraction = df[FEATURES].isna().groupby(df[SID]).mean()
-    if (bad_fraction > .1).any().any():
-        raise ValueError(f"Over 10% missing context in a session. Inspect telemetry:\n{bad_fraction}")
+        df.loc[group.index, FEATURES] = motion_features(
+            telemetry, group.clip_start_seconds.to_numpy(), session=sid, allow_partial=allow_partial
+        )
+    missing = df[FEATURES].isna().groupby(df[SID])
+    bad_fraction = missing.mean()
+    if allow_partial:
+        # A single incomplete clip in a very short session can exceed 10%.
+        # Keep it for all models and fill missing entries only after splitting.
+        isolated = (bad_fraction > .1) & (missing.sum() == 1)
+        for sid in isolated.index[isolated.any(axis=1)]:
+            print(f"{sid}: one incomplete clip. Missing values will use training-fold medians.")
+        bad_fraction = bad_fraction.mask(isolated, 0.0)
+    bad_fraction = bad_fraction.loc[(bad_fraction > .1).any(axis=1)]
+    if not bad_fraction.empty:
+        raise ValueError("Over 10% missing for a feature in at least one session. "
+                         "Review the time ranges above and these missing fractions:\n"
+                         + bad_fraction.to_string())
     if (df[FEATURES].std() < 1e-8).all():
         raise ValueError("No motion variation. Verify telemetry.")
     return df
@@ -96,6 +136,8 @@ def mel_bank():
 
 
 def spectrogram(path):
+    import soundfile as sf
+
     x, rate = sf.read(path, dtype="float32")
     if x.ndim != 1 or rate != 48000 or len(x) != 10 * rate or not np.isfinite(x).all():
         raise ValueError(f"Expected a mono, 48 kHz, ten-second recording: {path}")
@@ -117,6 +159,9 @@ def prepare(root, check=False):
     cache.mkdir(exist_ok=True)
     cols = ["clip_uid", SID, "block", "label", "clip_start_seconds", "clip_audio_file", *FEATURES]
     df[cols].to_csv(cache / "audit.csv", index=False)
+    missing_count = df[FEATURES].isna().any(axis=1).sum()
+    print(f"Clips with incomplete motion features: {missing_count}/{len(df)}. "
+          "train.py fills missing features with training-fold medians.")
     if check:
         print("Annotations passed. Expect 3,039 WAVs. Next run python download.py audio.")
         return

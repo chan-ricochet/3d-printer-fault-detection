@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from math import gcd
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -20,11 +21,36 @@ from .config import Paths
 from .schema import gcode_group_hashes, load_resolved
 
 
-def clip_table(paths: Paths, channel: str) -> pd.DataFrame:
+def clip_table(paths: Paths, channel: str, exclude_s0037=False) -> pd.DataFrame:
     m = pd.read_csv(paths.ann / "clip" / "event_clean_manifest.csv", low_memory=False)
     m = m[m["channel"] == channel].copy()
+    if exclude_s0037:
+        m = m[m.release_session_id != "asd3dp_s0037"].copy()
+    if "clip_duration_seconds" not in m:
+        m["clip_duration_seconds"] = m["clip_end_seconds"] - m["clip_start_seconds"]
     m = m.sort_values(["release_session_id", "clip_start_seconds"]).reset_index(drop=True)
     return m
+
+
+def resolve_audio(clips, release, search_root):
+    """Support existing 7-Zip extractions where the audio and annotations have different parents."""
+    names = clips.clip_audio_file.map(lambda p: Path(p).name)
+    if names.duplicated().any():
+        raise ValueError("The chosen microphone has duplicate WAV names in the manifest.")
+    direct = [release / name for name in clips.clip_audio_file]
+    missing = {name for name, path in zip(names, direct) if not path.is_file()}
+    if missing:
+        found = {}
+        for path in search_root.rglob("*.wav"):
+            if path.name in missing:
+                if path.name in found:
+                    raise ValueError(f"Multiple copies of {path.name}. Select a single data root.")
+                found[path.name] = path.resolve()
+        absent = missing.difference(found)
+        if absent:
+            raise FileNotFoundError(f"{len(absent)} WAV files missing under {search_root}, e.g. {min(absent)}")
+        direct = [found.get(name, path) for name, path in zip(names, direct)]
+    return direct
 
 
 def fault_intervals(paths: Paths, resolved: dict) -> dict[str, np.ndarray]:
@@ -48,7 +74,7 @@ def _overlap(intervals: np.ndarray | None, w0: float, w1: float) -> float:
 def build_windows(cfg: dict, paths: Paths) -> pd.DataFrame:
     a, lab = cfg["audio"], cfg["labels"]
     resolved = load_resolved(paths)
-    clips = clip_table(paths, a["channel"])
+    clips = clip_table(paths, a["channel"], cfg.get("exclude_s0037", False))
     intervals = fault_intervals(paths, resolved) if lab["use_fault_intervals"] else {}
     groups = gcode_group_hashes(paths)
     w = a["window_s"]
@@ -179,8 +205,10 @@ def context_features(cfg: dict, paths: Paths, win: pd.DataFrame):
     return ctx, trans, shifts, sanity
 
 
-def build_all(cfg: dict, paths: Paths, device: str = "cpu") -> None:
-    clips = clip_table(paths, cfg["audio"]["channel"])
+def build_all(cfg: dict, paths: Paths, device: str = "cpu", audio_paths=None) -> None:
+    clips = clip_table(paths, cfg["audio"]["channel"], cfg.get("exclude_s0037", False))
+    if audio_paths is not None:
+        clips["clip_audio_file"] = [str(p.resolve()) for p in audio_paths]
     win = build_windows(cfg, paths)
     ctx, trans, shifts, sanity = context_features(cfg, paths, win)
     win["transition_count"] = trans
