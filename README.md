@@ -21,6 +21,8 @@ BeltWatch_release/
 ├── beltwatch_temporal/        final model (BeltWatch)
 ├── earlier_experiments/
 │   ├── gcode_study/           audio + G-code study (asd3dp_mm)
+│   ├── context_fusion/        context CNN, gated fusion and residual CNN
+│   ├── noise/                 autoencoder and VAE noise experiments
 │   └── belt_fusion/           belt-only audio/motion fusion CNN
 └── results/
     └── BeltWatch_All_Model_Results.csv   every number in the report
